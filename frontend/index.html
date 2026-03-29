@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Stock Predictor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #000000, #0f2027, #2c5364);
+            color: #e0f7fa;
+            text-align: center;
+            overflow-x: hidden;
+        }
+
+        h1 {
+            margin-top: 20px;
+            font-size: 32px;
+            color: #00e676;
+            text-shadow: 0 0 10px rgba(0,255,150,0.5);
+        }
+
+        .container {
+            margin: 30px auto;
+            width: 60%;
+            padding: 25px;
+            border-radius: 15px;
+            background: rgba(255,255,255,0.05);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 0 20px rgba(0,255,150,0.2);
+        }
+
+        input {
+            padding: 12px;
+            margin: 10px;
+            border-radius: 8px;
+            border: none;
+            width: 200px;
+            background: #0f2027;
+            color: #00e676;
+            outline: none;
+        }
+
+        button {
+            padding: 12px 20px;
+            border-radius: 8px;
+            border: none;
+            background: linear-gradient(90deg, #00e676, #00bcd4);
+            color: black;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 10px #00e676;
+        }
+
+        #chartContainer {
+            width: 85%;
+            margin: 30px auto;
+            padding: 20px;
+            border-radius: 15px;
+            background: rgba(255,255,255,0.05);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 0 20px rgba(0,200,255,0.2);
+        }
+
+        canvas {
+            background: #000;
+            border-radius: 10px;
+        }
+
+        #result {
+            margin-top: 15px;
+            color: #00e676;
+        }
+
+        #error {
+            color: red;
+            font-weight: bold;
+        }
+
+        #loading {
+            color: #00bcd4;
+        }
+
+        #explanation {
+            margin: 30px auto;
+            width: 70%;
+            line-height: 1.6;
+            color: #b2ebf2;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>📈 AI Stock Trend Analyzer</h1>
+
+<div class="container">
+    <p>Enter stock symbol (e.g. AAPL, TSLA, TCS.NS)</p>
+
+    <input type="text" id="stock" placeholder="Enter Stock">
+    <button onclick="getPrediction()">Analyze</button>
+
+    <p id="loading"></p>
+    <p id="error"></p>
+    <p id="result"></p>
+</div>
+
+<div id="chartContainer">
+    <canvas id="chart"></canvas>
+</div>
+
+<div id="explanation"></div>
+
+<script>
+let chart;
+
+async function getPrediction() {
+    let stock = document.getElementById("stock").value.trim();
+
+    let errorEl = document.getElementById("error");
+    let loadingEl = document.getElementById("loading");
+    let resultEl = document.getElementById("result");
+    let explanationEl = document.getElementById("explanation");
+
+    errorEl.innerText = "";
+    resultEl.innerText = "";
+    explanationEl.innerText = "";
+
+    if (!stock) {
+        errorEl.innerText = "⚠️ Please enter stock name";
+        return;
+    }
+
+    loadingEl.innerText = "⏳ Analyzing market data...";
+
+    try {
+        let response = await fetch(`http://127.0.0.1:8000/predict?stock=${stock}`);
+        let data = await response.json();
+
+        loadingEl.innerText = "";
+
+        if (data.error) {
+            errorEl.innerText = "❌ " + data.error;
+            return;
+        }
+
+        resultEl.innerHTML = `🏆 Best Model Degree: <b>${data.best_degree}</b><br><br>`;
+
+        data.all_mse.forEach(item => {
+            resultEl.innerHTML += `Degree ${item.degree} → MSE: ${item.mse.toFixed(2)}<br>`;
+        });
+
+        let ctx = document.getElementById("chart").getContext("2d");
+
+        if (chart) chart.destroy();
+
+        chart = new Chart(ctx, {
+            type: "line",
+            data: {
+                labels: data.days,
+                datasets: [
+                    {
+                        label: "Actual Prices",
+                        data: data.actual,
+                        borderColor: "#00e676",
+                        borderWidth: 2,
+                        tension: 0.4,
+                        pointRadius: 0
+                    },
+                    {
+                        label: "Predicted Trend",
+                        data: data.predicted,
+                        borderColor: "#00bcd4",
+                        borderWidth: 2,
+                        tension: 0.4,
+                        pointRadius: 0
+                    }
+                ]
+            },
+            options: {
+                plugins: {
+                    legend: {
+                        labels: { color: "#e0f7fa" }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: "Time (Days)",
+                            color: "#00e676",
+                            font: { size: 14 }
+                        },
+                        ticks: { color: "#e0f7fa" }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: "Stock Price (USD)",
+                            color: "#00e676",
+                            font: { size: 14 }
+                        },
+                        ticks: { color: "#e0f7fa" }
+                    }
+                }
+            }
+        });
+
+        explanationEl.innerHTML = `
+<div style="background: rgba(255,255,255,0.05); padding:20px; border-radius:12px; margin-top:20px;">
+
+<h2 style="color:#00e676;">📊 Analysis Summary</h2>
+
+<table style="width:100%; border-collapse: collapse; margin-top:10px;">
+<tr style="background:#00e676; color:black;">
+    <th style="padding:8px;">Parameter</th>
+    <th style="padding:8px;">Value</th>
+</tr>
+<tr>
+    <td style="padding:8px;">Stock Selected</td>
+    <td style="padding:8px;">${stock.toUpperCase()}</td>
+</tr>
+<tr>
+    <td style="padding:8px;">Data Used</td>
+    <td style="padding:8px;">Past 1 Year Historical Prices</td>
+</tr>
+<tr>
+    <td style="padding:8px;">Best Model Degree</td>
+    <td style="padding:8px;">${data.best_degree}</td>
+</tr>
+</table>
+
+<br>
+
+<h2 style="color:#00bcd4;"> Model Understanding</h2>
+
+<div style="display:flex; justify-content:space-around; flex-wrap:wrap;">
+
+<div style="background:#0f2027; padding:15px; border-radius:10px; margin:10px; width:200px;">
+<b>Degree 1</b><br>
+Simple straight-line trend
+</div>
+
+<div style="background:#0f2027; padding:15px; border-radius:10px; margin:10px; width:200px;">
+<b>Degree 2-3</b><br>
+Moderate curves (balanced fit)
+</div>
+
+<div style="background:#0f2027; padding:15px; border-radius:10px; margin:10px; width:200px;">
+<b>Degree 4-5</b><br>
+Complex curves (captures fluctuations)
+</div>
+
+</div>
+
+<br>
+
+<h2 style="color:#00e676;">📉 Error Interpretation (MSE)</h2>
+
+<table style="width:100%; border-collapse: collapse;">
+<tr style="background:#00e676; color:black;">
+    <th style="padding:8px;">Degree</th>
+    <th style="padding:8px;">MSE Value</th>
+    <th style="padding:8px;">Meaning</th>
+</tr>
+${data.all_mse.map(item => `
+<tr>
+    <td style="padding:8px;">${item.degree}</td>
+    <td style="padding:8px;">${item.mse.toFixed(2)}</td>
+    <td style="padding:8px;">
+        ${item.mse < 100 ? "Very Accurate ✅" : item.mse < 1000 ? "Moderate ⚠️" : "Less Accurate ❌"}
+    </td>
+</tr>
+`).join('')}
+</table>
+
+<br>
+
+<h2 style="color:#00bcd4;">📈 Graph Guide</h2>
+
+<ul style="text-align:left; display:inline-block;">
+<li>🟢 Green Line → Actual stock prices</li>
+<li>🔵 Blue Line → Predicted trend</li>
+<li>X-axis → Time (Days)</li>
+<li>Y-axis → Stock Price</li>
+</ul>
+
+<br>
+
+<div style="background:#102a43; padding:15px; border-radius:10px; margin-top:15px;">
+⚠️ <b>Note:</b> This model analyzes trends and patterns. It does NOT guarantee exact future prices.
+</div>
+
+</div>
+`;
+
+    } catch (error) {
+        loadingEl.innerText = "";
+        errorEl.innerText = "❌ Backend not responding";
+    }
+}
+</script>
+
+</body>
+</html>
